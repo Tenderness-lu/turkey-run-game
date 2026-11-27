@@ -1,0 +1,179 @@
+// Turkey Trot — game loop and state machine.
+// States: title -> playing <-> paused -> caught | escaped. R restarts any time.
+import { W, H, GROUND_Y, GOAL_M, GAP_START, GAP_STUMBLE, GAP_HIDE, GAP_REGEN, GAP_MAX, CORN_SCORE, GOLD_SCORE, STAGE_BONUS, STAGE_MARKS } from './config.js';
+import { Input } from './input.js';
+import { Sfx } from './audio.js';
+import { createTurkey, updateTurkey, drawTurkey } from './turkey.js';
+import { createFarmer, updateFarmer, drawFarmer, farmerX } from './farmer.js';
+import { createWorld, updateWorld, drawWorld, stageAt, mulberry32 } from './world.js';
+import { drawHUD, drawTitle, drawPause, drawEnd } from './render.js';
+import { shotMode, poseShot } from './shots.js';
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+const input = new Input(canvas);
+const sfx = new Sfx();
+const rng = mulberry32((Math.random() * 0xffffffff) >>> 0);
+
+const g = {
+  state: 'title',
+  score: 0,
+  distance: 0,
+  gap: GAP_START,
+  stage: 0,
+  best: 0,
+  muted: false,
+  bannerT: 0,
+  banner: '',
+  turkey: createTurkey(),
+  farmer: createFarmer(),
+  world: createWorld(),
+  titleBtn: null,
+  endBtn: null,
+  endT: 0,
+};
+try { g.best = Number(localStorage.getItem('turkey-trot-best') || 0) || 0; } catch { g.best = 0; }
+
+function reset() {
+  g.state = 'playing';
+  g.score = 0;
+  g.distance = 0;
+  g.gap = GAP_START;
+  g.stage = 0;
+  g.bannerT = 0;
+  g.banner = '';
+  g.turkey = createTurkey();
+  g.farmer = createFarmer();
+  g.world = createWorld();
+  sfx.startMusic();
+}
+
+function stumble(what) {
+  const w = g.world;
+  g.gap = Math.max(0, g.gap + GAP_STUMBLE);
+  g.turkey.stumbleT = 0.6;
+  g.turkey.squash = 1;
+  w.cleanT = 0;
+  w.shake = 0.35;
+  sfx.stumble();
+  if (g.gap <= 0) endRun(false);
+}
+
+function endRun(won) {
+  g.state = won ? 'escaped' : 'caught';
+  g.endT = 0;
+  if (won) sfx.escaped(); else sfx.caught();
+  sfx.stopMusic();
+  if (g.score > g.best) {
+    g.best = g.score;
+    try { localStorage.setItem('turkey-trot-best', String(g.best)); } catch { /* private mode */ }
+  }
+}
+
+function step(dt) {
+  const w = g.world;
+  if (g.state !== 'playing') return;
+  // Stage-up bonus
+  const prevStage = g.stage;
+  updateTurkey(g.turkey, input, dt);
+  updateFarmer(g.farmer, dt, w.speed);
+  const events = updateWorld(w, g.turkey, dt, rng);
+  g.distance = w.distance;
+  g.stage = w.stage;
+  if (w.stage !== prevStage) {
+    g.score += STAGE_BONUS;
+    g.banner = w.banner;
+    g.bannerT = w.bannerT;
+  }
+  if (w.bannerT > 0) { g.banner = w.banner; g.bannerT = w.bannerT; }
+  // Passive recovery: run clean and the farmer falls behind.
+  if (w.cleanT > 4 && g.gap < GAP_MAX) g.gap = Math.min(GAP_MAX, g.gap + GAP_REGEN * dt);
+
+  for (const ev of events) {
+    if (ev.type === 'corn') { g.score += CORN_SCORE; sfx.coin(); }
+    else if (ev.type === 'gold') { g.score += GOLD_SCORE; sfx.gold(); }
+    else if (ev.type === 'hide') {
+      g.gap = Math.min(GAP_MAX, g.gap + GAP_HIDE);
+      g.turkey.hidden = true;
+      g.turkey.hideT = 1.2;
+      sfx.hide();
+    } else if (ev.type === 'stumble') {
+      stumble(ev.what);
+      if (g.state !== 'playing') break;
+    }
+  }
+  g.score += Math.floor(w.speed * dt / 50); // a point per metre, roughly
+  if (g.distance >= GOAL_M) endRun(true);
+}
+
+function draw(t) {
+  ctx.save();
+  if (g.world.shake > 0) {
+    ctx.translate((Math.random() - 0.5) * 10 * g.world.shake, (Math.random() - 0.5) * 8 * g.world.shake);
+  }
+  drawWorld(ctx, g.world, t);
+  const fx = farmerX(g.gap, g.turkey.x);
+  drawFarmer(ctx, g.farmer, fx, g.gap);
+  drawTurkey(ctx, g.turkey);
+  ctx.restore();
+
+  if (g.state === 'playing' || g.state === 'paused') {
+    drawHUD(ctx, g);
+    if (g.state === 'paused') drawPause(ctx);
+  } else if (g.state === 'title') {
+    g.titleBtn = drawTitle(ctx, g.best);
+  } else {
+    g.endBtn = drawEnd(ctx, g);
+  }
+}
+
+function inBtn(b, mx, my) {
+  return b && mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h;
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+
+  // Global keys
+  if (input.hit('KeyM')) { g.muted = !g.muted; sfx.muted = g.muted; }
+  if (input.hit('KeyR') && g.state !== 'title') reset();
+  if (input.hit('KeyP', 'Escape') && (g.state === 'playing' || g.state === 'paused')) {
+    g.state = g.state === 'playing' ? 'paused' : 'playing';
+    sfx.click();
+  }
+
+  if (g.state === 'title') {
+    if (input.hit('Space', 'Enter', 'PointerJump') || (input.click() && inBtn(g.titleBtn, input.mouse.x, input.mouse.y))) {
+      sfx.ensure();
+      sfx.click();
+      reset();
+    }
+  } else if (g.state === 'caught' || g.state === 'escaped') {
+    g.endT += dt;
+    if (g.endT > 0.4 && (input.hit('Space', 'Enter', 'KeyR', 'PointerJump') || (input.click() && inBtn(g.endBtn, input.mouse.x, input.mouse.y)))) {
+      sfx.click();
+      reset();
+    }
+  } else {
+    step(dt);
+  }
+
+  draw(now / 1000);
+  input.endFrame();
+  requestAnimationFrame(frame);
+}
+
+// Screenshot posing (?shot=title|play|kitchen|caught) freezes one readable frame.
+const mode = shotMode();
+if (mode) {
+  poseShot(g, mode); // poseShot sets the state: title, playing, or caught
+  draw(0);
+  // Keep the posed frame still; no loop, no music.
+  window.TURKEY_GAME = { state: g.state, score: g.score, distance: g.distance, gap: g.gap, shot: mode };
+} else {
+  window.TURKEY_GAME = g;
+  requestAnimationFrame(frame);
+}
