@@ -9,6 +9,8 @@ import { createWorld, updateWorld, drawWorld, stageAt, mulberry32 } from './worl
 import { drawHUD, drawTitle, drawPause, drawEnd } from './render.js';
 import { shotMode, poseShot } from './shots.js';
 import { createEffects, dustPuff, featherBurst, sparkleBurst, dashFlames, popup, updateEffects, drawEffects, seedAmbient } from './effects.js';
+import { createBonus, updateBonus, collectAcorn, breakAcornChain, bonusMultiplier, drawBonus } from './bonus.js';
+import { ACORN_SCORE } from './config.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -29,6 +31,7 @@ const g = {
   banner: '',
   combo: 0, // corn in a row without a stumble; multiplies points up to x5
   dashT: 0, // spicy-dash seconds left
+  bonus: createBonus(), // Lucky Acorn state: acorns on the track, rush timer
   dustT: 0,
   turkey: createTurkey(),
   farmer: createFarmer(),
@@ -51,6 +54,7 @@ function reset() {
   g.banner = '';
   g.combo = 0;
   g.dashT = 0;
+  g.bonus = createBonus();
   g.dustT = 0;
   g.turkey = createTurkey();
   g.farmer = createFarmer();
@@ -68,6 +72,7 @@ function stumble(what) {
   w.cleanT = 0;
   w.shake = 0.35;
   g.combo = 0; // a stumble breaks the combo
+  breakAcornChain(g.bonus); // and it breaks the acorn chain too
   featherBurst(g.fx, g.turkey.x, g.turkey.y);
   popup(g.fx, g.turkey.x, g.turkey.y - 110, 'STUMBLE!', '#ff9d8a');
   sfx.stumble();
@@ -103,6 +108,18 @@ function step(dt) {
     g.bannerT = w.bannerT;
   }
   if (w.bannerT > 0) { g.banner = w.banner; g.bannerT = w.bannerT; }
+  // Lucky Acorn: move the acorns, spawn new ones on distance, and score
+  // any the turkey just grabbed. A grab starts (or extends) the rush.
+  for (const bev of updateBonus(g.bonus, w, g.turkey, dt, g.fx)) {
+    if (bev.type === 'acorn') {
+      collectAcorn(g.bonus, g.fx, g.turkey);
+      g.score += ACORN_SCORE;
+      popup(g.fx, g.turkey.x + 30, g.turkey.y - 130, 'ACORN RUSH! x2', '#ffd700');
+      sfx.acorn();
+    } else if (bev.type === 'rushEnd') {
+      popup(g.fx, g.turkey.x + 30, g.turkey.y - 130, 'RUSH OVER', '#f7d9a0');
+    }
+  }
   // Passive recovery: run clean and the farmer falls behind.
   if (w.cleanT > 4 && g.gap < GAP_MAX) g.gap = Math.min(GAP_MAX, g.gap + GAP_REGEN * dt);
 
@@ -120,6 +137,7 @@ function step(dt) {
       const mult = Math.min(g.combo, COMBO_MAX);
       const pts = (ev.type === 'gold' ? GOLD_SCORE : CORN_SCORE) * mult;
       g.score += pts;
+      g.score += pts * (bonusMultiplier(g.bonus) - 1); // ACORN RUSH doubles corn points
       sparkleBurst(g.fx, g.turkey.x + 20, g.turkey.y - 40, ev.type === 'gold');
       popup(g.fx, g.turkey.x + 30, g.turkey.y - 100, `+${pts}${mult > 1 ? '  x' + mult : ''}`, ev.type === 'gold' ? '#ffd700' : '#fff6e0');
       if (ev.type === 'gold') sfx.gold(); else sfx.coin();
@@ -150,6 +168,7 @@ function draw(t) {
     ctx.translate((Math.random() - 0.5) * 10 * g.world.shake, (Math.random() - 0.5) * 8 * g.world.shake);
   }
   drawWorld(ctx, g.world, t);
+  drawBonus(ctx, g.bonus, t); // golden acorns on the track, rush ribbon
   const fx = farmerX(g.gap, g.turkey.x);
   drawFarmer(ctx, g.farmer, fx, g.gap);
   drawTurkey(ctx, g.turkey);

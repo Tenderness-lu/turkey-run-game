@@ -38,6 +38,16 @@ export const DASH_GAP = 25;
 export const DASH_SPEED = 1.35;
 export const PEPPER_SCORE = 25;
 
+// Lucky Acorn: a golden acorn shows up on the track now and then; grab it
+// for a 5 s ACORN RUSH with double points. Spawns are driven by distance,
+// so the same seed plays the same acorns.
+export const ACORN_FIRST_M = 150; // first acorn appears at this distance
+export const ACORN_EVERY_M = 180; // metres between acorns after the first
+export const ACORN_SCORE = 25; // points for grabbing the acorn itself
+export const RUSH_TIME = 5.0; // seconds of double points per acorn
+export const RUSH_MULT = 2; // score multiplier during a rush
+export const ACORN_CONFETTI = 26; // confetti pieces on a rush start
+
 // Autumn palette — the whole game is drawn from these.
 export const PAL = {
   skyTop: '#f7b267',

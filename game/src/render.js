@@ -1,6 +1,7 @@
 // Screens and HUD: title, pause, caught/escaped, the score bar and banners.
 // All text is drawn on the canvas so the screenshots carry it.
 import { W, H, GROUND_Y, GOAL_M, GAP_MAX, PAL, STAGES } from './config.js';
+import { RUSH_TIME } from './config.js'; // ACORN RUSH bar length, in seconds
 
 function panel(ctx, x, y, w, h) {
   ctx.fillStyle = 'rgba(43,29,18,0.88)';
@@ -50,6 +51,27 @@ export function drawHUD(ctx, g) {
     ctx.font = 'bold 15px system-ui, sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText('SPICY DASH!', 192, 94);
+  }
+  // ACORN RUSH bar: a gold bar under the dash bar while the rush runs,
+  // with the seconds left and the x2 the player is earning on every corn.
+  if (g.bonus && g.bonus.rushT > 0) {
+    ctx.fillStyle = '#3a2a18';
+    ctx.beginPath(); ctx.roundRect(34, 102, 150, 12, 6); ctx.fill();
+    ctx.fillStyle = '#ffd700';
+    ctx.beginPath(); ctx.roundRect(34, 102, 150 * Math.min(1, g.bonus.rushT / RUSH_TIME), 12, 6); ctx.fill();
+    ctx.fillStyle = '#ffd700';
+    ctx.font = 'bold 15px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`ACORN RUSH x2! ${g.bonus.rushT.toFixed(1)}s`, 192, 114);
+  }
+  // Acorn tally: how many golden acorns this run has banked so far.
+  if (g.bonus && g.bonus.collected > 0) {
+    ctx.fillStyle = '#ffd700';
+    ctx.beginPath(); ctx.roundRect(410, 22, 132, 34, 10); ctx.fill();
+    ctx.fillStyle = '#2b1d12';
+    ctx.font = 'bold 20px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`ACORNS ${g.bonus.collected}`, 476, 46);
   }
   // Stage chip
   ctx.textAlign = 'center';
