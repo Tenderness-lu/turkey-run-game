@@ -1,5 +1,10 @@
 // Turkey Trot's hand-in program (Node 22, standard library only).
 //
+// Revision 2 — Lucky Acorn bonus event (game/src/bonus.js): a golden acorn
+// appears on the track and starts a 5 s ACORN RUSH with double points.
+// The hand-in itself is unchanged: same files copied, same dossier build,
+// same byte-identical runs. The revision lives in the game, not the build.
+//
 // The game is plain static files in game/ beside this file. This program
 // copies game/ and screenshots/ into the output directory and writes
 // dossier.json there with the vendored make.fun library, which is the
