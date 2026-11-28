@@ -48,6 +48,13 @@ export const RUSH_TIME = 5.0; // seconds of double points per acorn
 export const RUSH_MULT = 2; // score multiplier during a rush
 export const ACORN_CONFETTI = 26; // confetti pieces on a rush start
 
+// Zone weather — purely visual, tuned per stage, never touches gameplay.
+export const RAIN_DROPS = 90; // rain streaks across the farmyard sky
+export const RAIN_SLANT = 0.22; // sideways lean of each streak, px per px fallen
+export const MOTE_COUNT = 26; // dust motes drifting in the barn moonlight
+export const STEAM_PUFFS = 14; // steam puffs over the kitchen pie table
+export const STEAM_RATE = 0.9; // rise cycles a puff completes per 100 m run
+
 // Autumn palette — the whole game is drawn from these.
 export const PAL = {
   skyTop: '#f7b267',

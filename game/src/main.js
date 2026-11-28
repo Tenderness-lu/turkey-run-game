@@ -10,6 +10,7 @@ import { drawHUD, drawTitle, drawPause, drawEnd } from './render.js';
 import { shotMode, poseShot } from './shots.js';
 import { createEffects, dustPuff, featherBurst, sparkleBurst, dashFlames, popup, updateEffects, drawEffects, seedAmbient } from './effects.js';
 import { createBonus, updateBonus, collectAcorn, breakAcornChain, bonusMultiplier, drawBonus } from './bonus.js';
+import { createWeather, updateWeather } from './weather.js';
 import { ACORN_SCORE } from './config.js';
 
 const canvas = document.getElementById('game');
@@ -37,6 +38,7 @@ const g = {
   farmer: createFarmer(),
   world: createWorld(),
   fx: createEffects(),
+  weather: createWeather(),
   titleBtn: null,
   endBtn: null,
   endT: 0,
@@ -60,6 +62,7 @@ function reset() {
   g.farmer = createFarmer();
   g.world = createWorld();
   g.fx = createEffects();
+  g.weather = createWeather();
   seedAmbient(g.fx, 0);
   sfx.startMusic();
 }
@@ -159,6 +162,7 @@ function step(dt) {
     }
   }
   g.score += Math.floor(w.speed * dt / 50); // a point per metre, roughly
+  updateWeather(g.weather, dt, g.distance, g.stage);
   if (g.distance >= GOAL_M) endRun(true);
 }
 

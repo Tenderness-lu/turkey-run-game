@@ -2,6 +2,7 @@
 // All text is drawn on the canvas so the screenshots carry it.
 import { W, H, GROUND_Y, GOAL_M, GAP_MAX, PAL, STAGES } from './config.js';
 import { RUSH_TIME } from './config.js'; // ACORN RUSH bar length, in seconds
+import { drawWeather } from './weather.js';
 
 function panel(ctx, x, y, w, h) {
   ctx.fillStyle = 'rgba(43,29,18,0.88)';
@@ -22,6 +23,9 @@ function button(ctx, x, y, w, h, label, hot) {
 
 export function drawHUD(ctx, g) {
   const { score, distance, gap, stage, muted, combo, dashT } = g;
+  // Zone weather sits behind the HUD: rain in the farmyard, dust in the
+  // barn, steam in the kitchen — all painted from the distance already run.
+  drawWeather(ctx, g.weather, g.stage, g.distance);
   // Top bar
   ctx.fillStyle = 'rgba(43,29,18,0.82)';
   ctx.beginPath(); ctx.roundRect(16, 14, W - 32, 64, 14); ctx.fill();
