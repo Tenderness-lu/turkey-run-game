@@ -54,6 +54,7 @@ export class Sfx {
   }
 
   jump() { this.tone(320, 0.14, 'square', 0.08, 640); }
+  dash() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.09, 'square', 0.09, null, i * 0.06)); }
   coin() { this.tone(880, 0.07, 'sine', 0.1); this.tone(1318, 0.12, 'sine', 0.1, null, 0.07); }
   gold() { this.tone(659, 0.08, 'sine', 0.1); this.tone(988, 0.08, 'sine', 0.1, null, 0.08); this.tone(1318, 0.16, 'sine', 0.1, null, 0.16); }
   stumble() { this.noise(0.18, 0.2, 500); this.tone(220, 0.2, 'sawtooth', 0.1, 110); }

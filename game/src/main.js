@@ -1,6 +1,6 @@
 // Turkey Trot — game loop and state machine.
 // States: title -> playing <-> paused -> caught | escaped. R restarts any time.
-import { W, H, GROUND_Y, GOAL_M, GAP_START, GAP_STUMBLE, GAP_HIDE, GAP_REGEN, GAP_MAX, CORN_SCORE, GOLD_SCORE, STAGE_BONUS, STAGE_MARKS } from './config.js';
+import { W, H, GROUND_Y, GOAL_M, GAP_START, GAP_STUMBLE, GAP_HIDE, GAP_REGEN, GAP_MAX, CORN_SCORE, GOLD_SCORE, STAGE_BONUS, STAGE_MARKS, COMBO_MAX, DASH_TIME, DASH_GAP, PEPPER_SCORE } from './config.js';
 import { Input } from './input.js';
 import { Sfx } from './audio.js';
 import { createTurkey, updateTurkey, drawTurkey } from './turkey.js';
@@ -8,6 +8,7 @@ import { createFarmer, updateFarmer, drawFarmer, farmerX } from './farmer.js';
 import { createWorld, updateWorld, drawWorld, stageAt, mulberry32 } from './world.js';
 import { drawHUD, drawTitle, drawPause, drawEnd } from './render.js';
 import { shotMode, poseShot } from './shots.js';
+import { createEffects, dustPuff, featherBurst, sparkleBurst, dashFlames, popup, updateEffects, drawEffects, seedAmbient } from './effects.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -26,14 +27,19 @@ const g = {
   muted: false,
   bannerT: 0,
   banner: '',
+  combo: 0, // corn in a row without a stumble; multiplies points up to x5
+  dashT: 0, // spicy-dash seconds left
+  dustT: 0,
   turkey: createTurkey(),
   farmer: createFarmer(),
   world: createWorld(),
+  fx: createEffects(),
   titleBtn: null,
   endBtn: null,
   endT: 0,
 };
 try { g.best = Number(localStorage.getItem('turkey-trot-best') || 0) || 0; } catch { g.best = 0; }
+seedAmbient(g.fx, 0);
 
 function reset() {
   g.state = 'playing';
@@ -43,9 +49,14 @@ function reset() {
   g.stage = 0;
   g.bannerT = 0;
   g.banner = '';
+  g.combo = 0;
+  g.dashT = 0;
+  g.dustT = 0;
   g.turkey = createTurkey();
   g.farmer = createFarmer();
   g.world = createWorld();
+  g.fx = createEffects();
+  seedAmbient(g.fx, 0);
   sfx.startMusic();
 }
 
@@ -56,6 +67,9 @@ function stumble(what) {
   g.turkey.squash = 1;
   w.cleanT = 0;
   w.shake = 0.35;
+  g.combo = 0; // a stumble breaks the combo
+  featherBurst(g.fx, g.turkey.x, g.turkey.y);
+  popup(g.fx, g.turkey.x, g.turkey.y - 110, 'STUMBLE!', '#ff9d8a');
   sfx.stumble();
   if (g.gap <= 0) endRun(false);
 }
@@ -78,7 +92,9 @@ function step(dt) {
   const prevStage = g.stage;
   updateTurkey(g.turkey, input, dt);
   updateFarmer(g.farmer, dt, w.speed);
+  w.dashT = g.dashT;
   const events = updateWorld(w, g.turkey, dt, rng);
+  g.dashT = w.dashT;
   g.distance = w.distance;
   g.stage = w.stage;
   if (w.stage !== prevStage) {
@@ -90,10 +106,31 @@ function step(dt) {
   // Passive recovery: run clean and the farmer falls behind.
   if (w.cleanT > 4 && g.gap < GAP_MAX) g.gap = Math.min(GAP_MAX, g.gap + GAP_REGEN * dt);
 
+  // Running dust + dash flames.
+  g.dustT -= dt;
+  if (g.turkey.onGround && g.dustT <= 0) {
+    dustPuff(g.fx, g.turkey.x - 20, GROUND_Y, 3);
+    g.dustT = 0.22;
+  }
+  if (g.dashT > 0) dashFlames(g.fx, g.turkey.x, g.turkey.y);
+
   for (const ev of events) {
-    if (ev.type === 'corn') { g.score += CORN_SCORE; sfx.coin(); }
-    else if (ev.type === 'gold') { g.score += GOLD_SCORE; sfx.gold(); }
-    else if (ev.type === 'hide') {
+    if (ev.type === 'corn' || ev.type === 'gold') {
+      g.combo = Math.min(g.combo + (ev.type === 'gold' ? 2 : 1), 99);
+      const mult = Math.min(g.combo, COMBO_MAX);
+      const pts = (ev.type === 'gold' ? GOLD_SCORE : CORN_SCORE) * mult;
+      g.score += pts;
+      sparkleBurst(g.fx, g.turkey.x + 20, g.turkey.y - 40, ev.type === 'gold');
+      popup(g.fx, g.turkey.x + 30, g.turkey.y - 100, `+${pts}${mult > 1 ? '  x' + mult : ''}`, ev.type === 'gold' ? '#ffd700' : '#fff6e0');
+      if (ev.type === 'gold') sfx.gold(); else sfx.coin();
+    } else if (ev.type === 'pepper') {
+      g.dashT = DASH_TIME;
+      g.gap = Math.min(GAP_MAX, g.gap + DASH_GAP);
+      g.score += PEPPER_SCORE;
+      popup(g.fx, g.turkey.x + 30, g.turkey.y - 100, 'SPICY DASH!', '#ff9d5c');
+      sparkleBurst(g.fx, g.turkey.x + 20, g.turkey.y - 40, true);
+      sfx.dash();
+    } else if (ev.type === 'hide') {
       g.gap = Math.min(GAP_MAX, g.gap + GAP_HIDE);
       g.turkey.hidden = true;
       g.turkey.hideT = 1.2;
@@ -116,6 +153,7 @@ function draw(t) {
   const fx = farmerX(g.gap, g.turkey.x);
   drawFarmer(ctx, g.farmer, fx, g.gap);
   drawTurkey(ctx, g.turkey);
+  drawEffects(ctx, g.fx, t, g.world.stage);
   ctx.restore();
 
   if (g.state === 'playing' || g.state === 'paused') {
@@ -160,6 +198,7 @@ function frame(now) {
   } else {
     step(dt);
   }
+  updateEffects(g.fx, dt, now / 1000, g.state === 'playing' || g.state === 'title');
 
   draw(now / 1000);
   input.endFrame();

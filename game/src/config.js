@@ -29,6 +29,15 @@ export const CORN_SCORE = 10;
 export const GOLD_SCORE = 50;
 export const STAGE_BONUS = 250;
 
+// Combo: corn in a row without a stumble multiplies the points, up to x5.
+export const COMBO_MAX = 5;
+export const COMBO_STEP = 1; // +1 combo per corn, +2 per gold corn
+// Spicy dash: a chili pepper gives a 3 s speed burst and the farmer falls back.
+export const DASH_TIME = 3.0;
+export const DASH_GAP = 25;
+export const DASH_SPEED = 1.35;
+export const PEPPER_SCORE = 25;
+
 // Autumn palette — the whole game is drawn from these.
 export const PAL = {
   skyTop: '#f7b267',

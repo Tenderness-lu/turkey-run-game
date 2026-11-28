@@ -1,6 +1,6 @@
 // The track: stages, obstacles, corn, haystacks, falling knives, collisions,
 // and every background the turkey runs through. All art is drawn, no assets.
-import { W, H, GROUND_Y, BASE_SPEED, SPEED_PER_M, MAX_SPEED, GOAL_M, STAGE_MARKS, GAP_STUMBLE, GAP_HIDE, STAGE_BONUS, PAL, STAGES } from './config.js';
+import { W, H, GROUND_Y, BASE_SPEED, SPEED_PER_M, MAX_SPEED, GOAL_M, STAGE_MARKS, GAP_STUMBLE, GAP_HIDE, STAGE_BONUS, DASH_SPEED, PAL, STAGES } from './config.js';
 import { turkeyBox } from './turkey.js';
 
 export function mulberry32(seed) {
@@ -22,9 +22,10 @@ export function stageAt(distance) {
 export function createWorld() {
   return {
     distance: 0, speed: BASE_SPEED, stage: 0,
-    obstacles: [], corns: [], knives: [], haystacks: [],
+    obstacles: [], corns: [], knives: [], haystacks: [], peppers: [],
     spawnIn: 260, // px until next spawn
     knifeIn: 2.2, // seconds until next knife (kitchen only)
+    dashT: 0, // spicy-dash seconds left; the loop sets this on a pepper pickup
     shake: 0, banner: '', bannerT: 0,
     cleanT: 0, // seconds since last stumble
   };
@@ -80,15 +81,19 @@ function spawnPattern(w, rng) {
     for (let i = 0; i < 5; i++) {
       w.corns.push({ x: x0 + 40 + i * 40, y: GROUND_Y - 46 - Math.sin((i / 4) * Math.PI) * 90, gold: i === 2 && rng() < 0.4, taken: false });
     }
+    // A chili pepper sometimes rides the arc: grab it for a spicy dash.
+    if (rng() < 0.3) w.peppers.push({ x: x0 + 200, y: GROUND_Y - 130, taken: false });
   } else {
     // Flat corn row on the ground.
     for (let i = 0; i < 5; i++) w.corns.push({ x: x0 + i * 38, y: GROUND_Y - 46, gold: rng() < 0.12, taken: false });
+    if (rng() < 0.22) w.peppers.push({ x: x0 + 260, y: GROUND_Y - 50, taken: false });
   }
 }
 
 export function updateWorld(w, turkey, dt, rng) {
   const target = Math.min(MAX_SPEED, BASE_SPEED + w.distance * SPEED_PER_M);
-  w.speed = target;
+  if (w.dashT > 0) w.dashT -= dt;
+  w.speed = w.dashT > 0 ? target * DASH_SPEED : target;
   const dx = w.speed * dt;
   w.distance += dx / 50; // 50 px = 1 m
   if (w.shake > 0) w.shake -= dt;
@@ -137,9 +142,11 @@ export function updateWorld(w, turkey, dt, rng) {
   for (const o of w.obstacles) o.x -= dx;
   for (const c of w.corns) c.x -= dx;
   for (const h of w.haystacks) h.x -= dx;
+  for (const p of w.peppers) p.x -= dx;
   w.obstacles = w.obstacles.filter((o) => o.x + 120 > 0);
   w.corns = w.corns.filter((c) => c.x > -40 && !c.taken);
   w.haystacks = w.haystacks.filter((h) => h.x + 120 > 0);
+  w.peppers = w.peppers.filter((p) => p.x > -40 && !p.taken);
 
   // Collisions. Returns events for the loop to score.
   const events = [];
@@ -164,6 +171,11 @@ export function updateWorld(w, turkey, dt, rng) {
     if (c.taken) continue;
     const cb = { x: c.x - 14, y: c.y - 14, w: 28, h: 28 };
     if (overlap(tb, cb)) { c.taken = true; events.push({ type: c.gold ? 'gold' : 'corn' }); }
+  }
+  for (const p of w.peppers) {
+    if (p.taken) continue;
+    const pb = { x: p.x - 16, y: p.y - 16, w: 32, h: 32 };
+    if (overlap(tb, pb)) { p.taken = true; events.push({ type: 'pepper' }); }
   }
   for (const k of w.knives) {
     if (k.state !== 'fall' && k.state !== 'stuck') continue;
@@ -202,6 +214,24 @@ function drawBackground(ctx, w, t) {
     ctx.beginPath(); ctx.moveTo(0, 560);
     for (let x = 0; x <= W; x += 40) ctx.lineTo(x, 520 + Math.sin((x + scroll * 0.3) * 0.006) * 26);
     ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill();
+    // Distant red barn + autumn trees on the far hill.
+    const barnX = 980 - (scroll * 0.3 % 1400);
+    ctx.fillStyle = PAL.barnRed;
+    ctx.fillRect(barnX, 448, 150, 84);
+    ctx.beginPath(); ctx.moveTo(barnX - 10, 448); ctx.lineTo(barnX + 75, 400); ctx.lineTo(barnX + 160, 448); ctx.fill();
+    ctx.fillStyle = PAL.barnDark;
+    ctx.fillRect(barnX + 60, 478, 34, 54);
+    ctx.fillStyle = '#f7d9a0';
+    ctx.fillRect(barnX + 22, 462, 20, 20);
+    for (const [tx, ts] of [[420, 1], [520, 0.8], [160, 0.9]]) {
+      const treeX = tx - (scroll * 0.3 % 1400);
+      ctx.fillStyle = '#6b4220';
+      ctx.fillRect(treeX - 4, 480, 8, 60);
+      ctx.fillStyle = '#c96a3f';
+      ctx.beginPath(); ctx.arc(treeX, 462, 34 * ts, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#d97b4f';
+      ctx.beginPath(); ctx.arc(treeX - 18, 476, 20 * ts, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.fillStyle = PAL.hillNear;
     ctx.beginPath(); ctx.moveTo(0, 590);
     for (let x = 0; x <= W; x += 40) ctx.lineTo(x, 566 + Math.sin((x + scroll * 0.5) * 0.008) * 18);
@@ -238,6 +268,19 @@ function drawBackground(ctx, w, t) {
       ctx.fillStyle = '#ffcf6e';
       ctx.beginPath(); ctx.roundRect(lx - 10, 82, 20, 24, 4); ctx.fill();
     }
+    // Round hayloft window with a moonlight shaft.
+    ctx.fillStyle = '#f7d9a0';
+    ctx.beginPath(); ctx.arc(620, 120, 52, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#5d3617'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(620, 120, 52, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(568, 120); ctx.lineTo(672, 120); ctx.moveTo(620, 68); ctx.lineTo(620, 172); ctx.stroke();
+    ctx.fillStyle = 'rgba(247,217,160,0.10)';
+    ctx.beginPath(); ctx.moveTo(580, 160); ctx.lineTo(660, 160); ctx.lineTo(780, 600); ctx.lineTo(520, 600); ctx.closePath(); ctx.fill();
+    // Coiled rope on a peg.
+    ctx.strokeStyle = '#c9a06a'; ctx.lineWidth = 4;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath(); ctx.arc(1140, 200 + i * 10, 22 - i * 4, 0, Math.PI * 2); ctx.stroke();
+    }
     // Hay piles at the floor edges
     ctx.fillStyle = PAL.hay;
     ctx.beginPath(); ctx.ellipse(70, GROUND_Y + 40, 120, 70, 0, 0, Math.PI * 2); ctx.fill();
@@ -265,11 +308,48 @@ function drawBackground(ctx, w, t) {
       ctx.fillStyle = '#6a6a6a';
       ctx.beginPath(); ctx.arc(px, 90, pr - 8, 0, Math.PI * 2); ctx.fill();
     }
+    // Shelf with jars + hanging garlic strings (fills the bare wall).
+    ctx.fillStyle = '#7a5a3a';
+    ctx.fillRect(500, 120, 300, 12);
+    ctx.fillRect(500, 220, 300, 12);
+    for (const [jx, jc] of [[530, '#c96a3f'], [590, '#7fb069'], [650, '#e8a33d'], [720, '#b5533c'], [770, '#7fb3d5']]) {
+      ctx.fillStyle = jc;
+      ctx.beginPath(); ctx.roundRect(jx, 88, 34, 32, 5); ctx.fill();
+      ctx.fillStyle = '#5d4026';
+      ctx.fillRect(jx + 8, 80, 18, 8);
+    }
+    for (const [gx, gy] of [[480, 250], [520, 250]]) {
+      ctx.strokeStyle = '#2b1d12'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(gx, 232); ctx.lineTo(gx, gy); ctx.stroke();
+      ctx.fillStyle = '#fff6e0';
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(gx, gy + i * 14, 7, 0, Math.PI * 2); ctx.fill(); }
+    }
+    // Wall oven with a glowing door (the one Tom must never enter).
+    ctx.fillStyle = '#3f3a35';
+    ctx.beginPath(); ctx.roundRect(60, 360, 200, 110, 8); ctx.fill();
+    ctx.fillStyle = `rgba(232,89,12,${0.85 + Math.sin(t * 3) * 0.1})`;
+    ctx.beginPath(); ctx.roundRect(76, 380, 120, 56, 4); ctx.fill();
+    ctx.fillStyle = '#2b2724';
+    ctx.fillRect(76, 380, 120, 10);
+    ctx.fillStyle = '#c9c9c9';
+    ctx.fillRect(210, 392, 36, 6);
+    ctx.fillRect(210, 410, 36, 6);
+    ctx.fillStyle = '#ffd166';
+    ctx.font = 'bold 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('HOT!', 136, 462);
+    // Table with a pie, steam curling off it.
+    ctx.fillStyle = '#7a5a3a';
+    ctx.fillRect(1180, 420, 100, 16);
+    ctx.fillRect(1196, 436, 10, 40);
+    ctx.fillRect(1254, 436, 10, 40);
+    ctx.fillStyle = '#c98f4e';
+    ctx.beginPath(); ctx.ellipse(1230, 416, 34, 12, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,246,224,0.7)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(1230, 400); ctx.quadraticCurveTo(1238, 384, 1230, 372); ctx.stroke();
     // Counter + oven glow at the back
     ctx.fillStyle = '#7a5a3a'; ctx.fillRect(0, 470, W, 130);
     ctx.fillStyle = '#5d4026'; ctx.fillRect(0, 470, W, 14);
-    ctx.fillStyle = `rgba(232,89,12,${0.25 + Math.sin(t * 3) * 0.08})`;
-    ctx.fillRect(60, 380, 200, 90);
   }
   // Ground strip (all stages)
   ctx.fillStyle = stage === 2 ? '#c9b18a' : PAL.ground;
@@ -445,11 +525,32 @@ function drawKnife(ctx, k) {
   ctx.restore();
 }
 
+function drawPepper(ctx, p, t) {
+  ctx.save();
+  ctx.translate(p.x, p.y + Math.sin(t * 5 + p.x) * 3);
+  // Glow ring so it reads as a power-up at a glance.
+  ctx.strokeStyle = 'rgba(255,209,102,0.9)';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.stroke();
+  // Chili: red curved body, green stem.
+  ctx.fillStyle = '#d63031';
+  ctx.beginPath();
+  ctx.moveTo(-4, -12);
+  ctx.quadraticCurveTo(14, -8, 12, 6);
+  ctx.quadraticCurveTo(10, 16, 0, 14);
+  ctx.quadraticCurveTo(-10, 10, -8, -2);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#2d7a3a'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(0, -12); ctx.quadraticCurveTo(4, -18, 10, -18); ctx.stroke();
+  ctx.restore();
+}
+
 export function drawWorld(ctx, w, t) {
   drawBackground(ctx, w, t);
   for (const h of w.haystacks) drawHaystack(ctx, h);
   for (const o of w.obstacles) drawObstacle(ctx, o);
   for (const c of w.corns) drawCorn(ctx, c);
+  for (const p of w.peppers) drawPepper(ctx, p, t);
   for (const k of w.knives) drawKnife(ctx, k);
 }
 

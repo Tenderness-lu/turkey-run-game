@@ -20,7 +20,7 @@ function button(ctx, x, y, w, h, label, hot) {
 }
 
 export function drawHUD(ctx, g) {
-  const { score, distance, gap, stage, muted } = g;
+  const { score, distance, gap, stage, muted, combo, dashT } = g;
   // Top bar
   ctx.fillStyle = 'rgba(43,29,18,0.82)';
   ctx.beginPath(); ctx.roundRect(16, 14, W - 32, 64, 14); ctx.fill();
@@ -30,6 +30,27 @@ export function drawHUD(ctx, g) {
   ctx.fillText(`SCORE ${score}`, 34, 42);
   ctx.font = '20px system-ui, sans-serif';
   ctx.fillText(`${Math.floor(distance)} m / ${GOAL_M} m`, 34, 66);
+  // Combo chip: corn in a row multiplies points, shown once it matters.
+  if (combo >= 2) {
+    const mult = Math.min(combo, 5);
+    ctx.fillStyle = '#e8590c';
+    ctx.beginPath(); ctx.roundRect(280, 22, 118, 34, 10); ctx.fill();
+    ctx.fillStyle = '#fff6e0';
+    ctx.font = 'bold 20px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`COMBO x${mult}`, 339, 46);
+  }
+  // Spicy-dash timer bar under the score.
+  if (dashT > 0) {
+    ctx.fillStyle = '#3a2a18';
+    ctx.beginPath(); ctx.roundRect(34, 82, 150, 12, 6); ctx.fill();
+    ctx.fillStyle = '#ff9d5c';
+    ctx.beginPath(); ctx.roundRect(34, 82, 150 * Math.min(1, dashT / 3), 12, 6); ctx.fill();
+    ctx.fillStyle = '#ffd166';
+    ctx.font = 'bold 15px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('SPICY DASH!', 192, 94);
+  }
   // Stage chip
   ctx.textAlign = 'center';
   ctx.font = 'bold 20px system-ui, sans-serif';
@@ -93,6 +114,11 @@ export function drawTitle(ctx, best) {
   ctx.fillStyle = '#ffd166';
   ctx.fillText('SPACE / CLICK — jump      S / ↓ — slide & hide in haystacks      A D — shuffle', W / 2, 440);
   ctx.fillText('Grab corn for points. A stumble lets the farmer gain. Three-ish stumbles and you are caught.', W / 2, 472);
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath(); ctx.roundRect(W / 2 - 330, 486, 660, 26, 13); ctx.fill();
+  ctx.fillStyle = '#2b1d12';
+  ctx.font = 'bold 16px system-ui, sans-serif';
+  ctx.fillText('NEW: corn combos multiply points  ·  chili peppers give a SPICY DASH', W / 2, 504);
   const btn = button(ctx, W / 2 - 150, 520, 300, 64, '▶  START THE RUN', true);
   if (best > 0) {
     ctx.fillStyle = '#fff6e0';
